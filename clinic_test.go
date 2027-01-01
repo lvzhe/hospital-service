@@ -148,3 +148,34 @@ func TestDemoIsolation(t *testing.T) {
 		t.Fatalf("expected private in-memory database, got %q %v", path, err)
 	}
 }
+
+func TestUSAddress(t *testing.T) {
+	p := Profile{Street: " 123 Example St ", Unit: "Apt 4B", City: "Boston", State: "ma", ZIP: "021081234"}
+	if !p.normalizeAddress(true) || p.Address != "123 Example St, Apt 4B, Boston, MA 02108-1234" {
+		t.Fatal(p)
+	}
+	for _, a := range []Profile{{}, {Address: "Legacy text"}} {
+		if !a.normalizeAddress(true) || a.Street != "" {
+			t.Fatal(a)
+		}
+	}
+	p.Unit = ""
+	p.ZIP = "02108"
+	if !p.normalizeAddress(true) || p.Address != "123 Example St, Boston, MA 02108" {
+		t.Fatal(p)
+	}
+	p.State = "XX"
+	if p.normalizeAddress(true) {
+		t.Fatal("invalid state")
+	}
+	p.State = "MA"
+	p.ZIP = "1234"
+	if !p.normalizeAddress(false) || p.normalizeAddress(true) {
+		t.Fatal("incomplete draft")
+	}
+	p.City = ""
+	p.ZIP = "02108"
+	if p.normalizeAddress(true) {
+		t.Fatal("missing city")
+	}
+}

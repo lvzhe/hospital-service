@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-type Profile struct{ Name, DOB, Address, Insurance, Member, Plan, Holder, Card string }
+type Profile struct{ Name, DOB, Address, Street, Unit, City, State, ZIP, Insurance, Member, Plan, Holder, Card string }
 type Reading struct{ Kind, Value, Unit, By, At string }
 type Report struct{ Text, Source, Number, By, At, Review, Doctor, Reviewed, Correction string }
 type Order struct {
@@ -59,7 +59,7 @@ func (v Visit) missing() []string {
 	return missing
 }
 func (s *State) newVisit(u Account) Visit {
-	v := Visit{ID: uid(), Patient: u.ID, Contact: u.Contact, Created: now(), Revision: 1, Status: "draft", Answers: Answers{}, Language: "zh", Orders: []Order{}, Readings: []Reading{}}
+	v := Visit{ID: uid(), Patient: u.ID, Contact: u.Contact, Created: now(), Revision: 1, Status: "draft", Answers: Answers{}, Language: "en", Orders: []Order{}, Readings: []Reading{}}
 	scope := "first"
 	for _, old := range s.Visits {
 		if old.Patient == u.ID {
@@ -184,6 +184,9 @@ func (v *Visit) change(u Account, x Action) string {
 		}
 		if submit && (strings.TrimSpace(x.Profile.Name) == "" || !dateOK(x.Profile.DOB)) {
 			return "profile"
+		}
+		if !x.Profile.normalizeAddress(submit) {
+			return "addressInvalid"
 		}
 		answers, field := clean(v.Form, x.Answers, submit)
 		if field != "" {
