@@ -46,6 +46,14 @@ func newApp(db *sql.DB) *App {
 			panic("invalid STAFF_JSON")
 		}
 	}
+	for k, r := range a.roles {
+		if n := usPhone(k); n != "" && k != n {
+			if prior, ok := a.roles[n]; ok && prior != r {
+				panic("conflicting staff phone roles")
+			}
+			a.roles[n] = r
+		}
+	}
 	if demo() {
 		for _, r := range []string{"doctor", "nurse", "admin"} {
 			a.roles[r+"@example.invalid"] = r
@@ -63,6 +71,13 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := strings.ToLower(strings.TrimSpace(x.Contact))
+	if !strings.Contains(c, "@") {
+		c = usPhone(c)
+		if c == "" {
+			fail(w, "phoneInvalid")
+			return
+		}
+	}
 	if len(c) > 254 || !contactPattern.MatchString(c) {
 		fail(w, "contact")
 		return
@@ -133,12 +148,25 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request) {
 		fail(w, "denied")
 		return
 	}
-	u := s.Accounts[c]
+	// Resolve existing ten- and eleven-digit account keys before creating a patient.
+	key := c
+	if strings.HasPrefix(c, "+1") && !strings.Contains(c, "@") {
+		for _, alias := range []string{c[1:], c[2:]} {
+			if old, ok := s.Accounts[alias]; ok {
+				if current, exists := s.Accounts[key]; exists && current.ID != old.ID {
+					fail(w, "conflict")
+					return
+				}
+				key = alias
+			}
+		}
+	}
+	u := s.Accounts[key]
 	if u.ID == "" {
 		u = Account{uid(), role, c}
 	}
 	u.Role = role
-	s.Accounts[c] = u
+	s.Accounts[key] = u
 	if a.commit(s, n, u, "login", u.ID) != nil {
 		fail(w, "conflict")
 		return
@@ -160,7 +188,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 7<<20)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if one(r.URL.Path, "/api/code", "/api/login") {

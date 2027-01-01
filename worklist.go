@@ -35,13 +35,13 @@ func writeWL(dir string, v Visit, o Order) error {
 	if aet == "" {
 		aet = "DC3"
 	}
-	if dir == "" || len(aet) > 16 || len(v.Profile.Name) > 64 || len(o.Item) > 64 || strings.ContainsAny(v.Profile.Name+o.Item+aet, "\\\n\r") {
+	if dir == "" || len(aet) > 16 || len(v.Profile.dicomName()) > 64 || len(o.Item) > 64 || strings.ContainsAny(v.Profile.dicomName()+o.Item+aet, "\\\n\r") {
 		return errors.New("invalid MWL settings")
 	}
 	var ds, step dataset
 	ds.field(8, 5, "CS", "ISO_IR 192")
 	ds.field(8, 0x50, "SH", o.ID)
-	ds.field(16, 16, "PN", v.Profile.Name)
+	ds.field(16, 16, "PN", v.Profile.dicomName())
 	ds.field(16, 32, "LO", v.Patient)
 	ds.field(16, 48, "DA", strings.ReplaceAll(v.Profile.DOB, "-", ""))
 	sex := ""

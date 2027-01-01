@@ -179,3 +179,52 @@ func TestUSAddress(t *testing.T) {
 		t.Fatal("missing city")
 	}
 }
+
+func TestUSProfile(t *testing.T) {
+	p := Profile{FirstName: " Ana ", MiddleName: "María", LastName: "De Leon", DOB: "1990-01-02", Phone: "(213) 555-0123", ReportedLb: "120.5", Coverage: "insured", Member: "001", Insurance: "Test", Holder: "self"}
+	if e := p.normalize(true); e != "" || p.Name != "Ana María De Leon" || p.dicomName() != "De Leon^Ana^María" || p.Phone != "+12135550123" {
+		t.Fatal(e, p)
+	}
+	p.MiddleName = ""
+	if p.normalize(true) != "" || p.Name != "Ana De Leon" || p.dicomName() != "De Leon^Ana" {
+		t.Fatal(p)
+	}
+	p.Holder = "spouse"
+	if p.normalize(true) != "insuranceInvalid" {
+		t.Fatal("missing subscriber")
+	}
+	p.SubscriberName = "Test Case"
+	p.SubscriberDOB = "1980-10-14"
+	if p.normalize(true) != "" {
+		t.Fatal("dependent rejected")
+	}
+	for _, mode := range []string{"selfPay", ""} {
+		p.Coverage = mode
+		p.Member = "123"
+		p.CardBack = "hidden"
+		if p.normalize(true) != "" || p.Member != "" || p.CardBack != "" || p.SubscriberName != "" {
+			t.Fatal("stale coverage")
+		}
+	}
+	p.Phone = "1234"
+	if p.normalize(false) != "" || p.normalize(true) != "phoneInvalid" {
+		t.Fatal("phone validation")
+	}
+	p.Phone = ""
+	p.LastName = ""
+	if p.normalize(true) != "nameInvalid" {
+		t.Fatal("missing last name")
+	}
+}
+func TestPhoneFormats(t *testing.T) {
+	for _, n := range []string{"2135550123", "1-213-555-0123", "+1 (213) 555-0123", "213.555.0123"} {
+		if usPhone(n) != "+12135550123" {
+			t.Fatal(n)
+		}
+	}
+	for _, n := range []string{"213-555", "2135550123abc", "213-055-0123", "1234567890"} {
+		if usPhone(n) != "" {
+			t.Fatal(n)
+		}
+	}
+}

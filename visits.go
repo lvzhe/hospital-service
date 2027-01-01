@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-type Profile struct{ Name, DOB, Address, Street, Unit, City, State, ZIP, Insurance, Member, Plan, Holder, Card string }
 type Reading struct{ Kind, Value, Unit, By, At string }
 type Report struct{ Text, Source, Number, By, At, Review, Doctor, Reviewed, Correction string }
 type Order struct {
@@ -60,11 +59,13 @@ func (v Visit) missing() []string {
 }
 func (s *State) newVisit(u Account) Visit {
 	v := Visit{ID: uid(), Patient: u.ID, Contact: u.Contact, Created: now(), Revision: 1, Status: "draft", Answers: Answers{}, Language: "en", Orders: []Order{}, Readings: []Reading{}}
+	v.Profile.Phone = usPhone(u.Contact)
 	scope := "first"
 	for _, old := range s.Visits {
 		if old.Patient == u.ID {
 			scope = "return"
 			v.Profile = old.Profile
+			v.Profile.ReportedLb = ""
 			v.Language = old.Language
 			break
 		}
@@ -179,14 +180,11 @@ func (v *Visit) change(u Account, x Action) string {
 			return "denied"
 		}
 		submit := x.Op == "submit"
-		if !one(x.Language, "en", "zh", "es") || !cardOK(x.Profile.Card) {
+		if !one(x.Language, "en", "zh", "es") {
 			return "invalid"
 		}
-		if submit && (strings.TrimSpace(x.Profile.Name) == "" || !dateOK(x.Profile.DOB)) {
-			return "profile"
-		}
-		if !x.Profile.normalizeAddress(submit) {
-			return "addressInvalid"
+		if msg := x.Profile.normalize(submit); msg != "" {
+			return msg
 		}
 		answers, field := clean(v.Form, x.Answers, submit)
 		if field != "" {
@@ -313,7 +311,7 @@ func seedDemo(s *State) {
 		u := Account{uid(), "patient", []string{"test@example.invalid", "demo2@example.invalid", "demo3@example.invalid"}[i]}
 		s.Accounts[u.Contact] = u
 		v := s.newVisit(u)
-		v.Profile = Profile{Name: n, DOB: "1994-04-10", Insurance: "Demo Health", Member: "DEMO-00" + string(rune(49+i))}
+		v.Profile = Profile{Name: n, DOB: "1994-04-10", Coverage: "insured", Holder: "self", Insurance: "Demo Health", Member: "DEMO-00" + string(rune(49+i))}
 		v.Answers = Answers{"reason": []string{"常规复诊", "首次问诊", "查看检查报告"}[i], "sex": "F", "preg": "unsure", "lmp": "unknown"}
 		v.Status = "submitted"
 		v.Submitted = now()
