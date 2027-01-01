@@ -26,6 +26,7 @@ type Visit struct {
 	Orders                                                                                []Order
 }
 type Action struct {
+	ReportedLb                                                                                                                    string
 	Systolic, Diastolic, Pulse                                                                                                    string
 	Op, ID, OrderID, Kind, Item, Details, Lab, Unit, Language, Source, Number, Correction, Carrier, Tracking, Gestation, FollowUp string
 	Revision                                                                                                                      int
@@ -63,13 +64,11 @@ func (v Visit) missing() []string {
 }
 func (s *State) newVisit(u Account) Visit {
 	v := Visit{ID: uid(), Patient: u.ID, Contact: u.Contact, Created: now(), Revision: 1, Status: "draft", Answers: Answers{}, Language: "en", Orders: []Order{}, Readings: []Reading{}}
-	v.Profile.Phone = usPhone(u.Contact)
+	v.Profile = s.registration(u).Profile
 	scope := "first"
 	for _, old := range s.Visits {
 		if old.Patient == u.ID {
 			scope = "return"
-			v.Profile = old.Profile
-			v.Profile.ReportedLb = ""
 			v.Language = old.Language
 			break
 		}
@@ -99,6 +98,18 @@ func cardOK(s string) bool {
 func (s *State) apply(u Account, x Action) (string, string) {
 	if u.Role == "admin" {
 		return s.manage(u, x)
+	}
+	if u.Role == "patient" {
+		if one(x.Op, "saveProfile", "draftProfile") {
+			return s.saveRegistration(u, x)
+		}
+		rec := s.registration(u)
+		if !rec.Complete {
+			return "", "profileRequired"
+		}
+		// Take demographics from the account, never from an intake payload.
+		x.Profile = rec.Profile
+		x.Profile.ReportedLb = x.ReportedLb
 	}
 	if x.Op == "start" && u.Role == "patient" {
 		for _, v := range s.Visits {
@@ -324,6 +335,14 @@ func seedDemo(s *State) {
 			v.checkIn()
 		}
 		if i == 2 {
+			v.Profile.FirstName = "Elena"
+			v.Profile.LastName = "Ruiz"
+			v.Profile.Phone = "+12135550123"
+			v.Profile.Street = "123 Example St"
+			v.Profile.City = "Alhambra"
+			v.Profile.State = "CA"
+			v.Profile.ZIP = "91801"
+			v.Profile.normalizeAddress(true)
 			v.Orders[0].Reports = []Report{{Text: "示例报告（模拟数据）", By: "demo", At: now()}}
 			v.Orders[0].Status = "review"
 		}

@@ -40,3 +40,9 @@ GET /api/info 查询演示标记。其余接口使用 POST、JSON 和 `X-Clinic:
 超声申请可手动导出为 DICOM 数据集 .wl，供支持文件目录的 Orthanc Modality Worklists 插件读取。仅连接隔离的测试目录。ready 仅表示写入成功，需另行验证设备查询、字符集、撤单清理和结果关联。未配置目录时不能下发。实验室结果、运单号均为手工录入。处方是内部记录。
 
 当前 clinic_state 表以单行 JSON 保存诊所状态和写入审计，通过版本号控制冲突。适合小规模联调。正式使用前需拆分存储、处理附件和备份、补齐访问审计和权限范围、强化身份验证与限流，并完成隐私、安全及临床验收。
+
+## 患者资料与问诊
+
+患者的 /api/state 返回自己的 Registration（含 Profile、Complete、Revision）。调用 /api/action 时使用 draftProfile 暂存首次资料，使用 saveProfile 完成注册或修改资料，两者均需传入当前 Revision 和 Profile。资料归属由登录会话确定。修改联系电话不会改变登录凭证。
+
+建档后才允许 start。问卷 save 和 submit 提交 ID、Revision、Language、Answers 及可选的 ReportedLb，服务端从患者资料生成快照。旧版本的结构化资料可从最近一次就诊沿用。历史问诊不随资料更新而改变。

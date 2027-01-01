@@ -89,3 +89,56 @@ func (p *Profile) normalize(submit bool) string {
 	}
 	return ""
 }
+
+// PatientRecord is owned by one authenticated account. Visit.Profile is a
+// point-in-time copy and is never used to update an existing registration.
+type PatientRecord struct {
+	Profile  Profile
+	Revision int
+	Complete bool
+}
+
+func (s *State) registration(u Account) PatientRecord {
+	if rec, ok := s.Profiles[u.ID]; ok {
+		return rec
+	}
+	// Older databases only have visit snapshots, newest first. Preserve legacy
+	// text as entered and ask for confirmation if structured fields are missing.
+	for _, v := range s.Visits {
+		if v.Patient != u.ID {
+			continue
+		}
+		p := v.Profile
+		p.ReportedLb = ""
+		if p.Coverage == "" && (p.Insurance != "" || p.Member != "" || p.Card != "" || p.Plan != "" || p.CardBack != "") {
+			p.Coverage = "insured"
+		}
+		normalized := p
+		if normalized.normalize(true) == "" {
+			return PatientRecord{Profile: normalized, Complete: true}
+		}
+		return PatientRecord{Profile: p}
+	}
+	return PatientRecord{Profile: Profile{Phone: usPhone(u.Contact)}}
+}
+
+func (s *State) saveRegistration(u Account, x Action) (string, string) {
+	rec := s.registration(u)
+	if rec.Revision != x.Revision {
+		return "", "conflict"
+	}
+	if rec.Complete && x.Op == "draftProfile" {
+		return "", "denied"
+	}
+	p := x.Profile
+	p.ReportedLb = ""
+	complete := x.Op == "saveProfile"
+	if msg := p.normalize(complete); msg != "" {
+		return "", msg
+	}
+	if s.Profiles == nil {
+		s.Profiles = map[string]PatientRecord{}
+	}
+	s.Profiles[u.ID] = PatientRecord{Profile: p, Revision: rec.Revision + 1, Complete: complete}
+	return u.ID, ""
+}

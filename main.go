@@ -239,7 +239,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				vs = append(vs, v)
 			}
 		}
-		respond(w, 200, map[string]any{"User": u, "Forms": fs, "Visits": vs, "Audits": events, "Worklist": os.Getenv("MWL_DIR") != ""})
+		var registration *PatientRecord
+		if u.Role == "patient" {
+			own := s.registration(u)
+			registration = &own
+		}
+		respond(w, 200, map[string]any{"Registration": registration, "User": u, "Forms": fs, "Visits": vs, "Audits": events, "Worklist": os.Getenv("MWL_DIR") != ""})
 	case "/api/action":
 		var x Action
 		if json.NewDecoder(r.Body).Decode(&x) != nil {

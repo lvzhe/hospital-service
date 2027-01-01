@@ -19,6 +19,7 @@ func one(s string, vals ...string) bool { return slices.Contains(vals, s) }
 type Event struct{ At, Actor, Role, Action, Target string }
 type Account struct{ ID, Role, Contact string }
 type State struct {
+	Profiles map[string]PatientRecord
 	Forms    []Form
 	Visits   []Visit
 	Accounts map[string]Account

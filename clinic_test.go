@@ -260,3 +260,48 @@ func TestVitals(t *testing.T) {
 		t.Fatal("optional pulse")
 	}
 }
+
+func TestRegistrationSnapshots(t *testing.T) {
+	s := State{Forms: []Form{seedForm()}}
+	u := Account{ID: "one", Role: "patient", Contact: "+12135550123"}
+	other := Account{ID: "two", Role: "patient"}
+	if _, msg := s.apply(u, Action{Op: "start"}); msg != "profileRequired" {
+		t.Fatal(msg)
+	}
+	p := Profile{FirstName: "Demo", LastName: "Case", DOB: "1990-02-01", ReportedLb: "125"}
+	if _, msg := s.apply(u, Action{Op: "draftProfile", Profile: p}); msg != "" || s.registration(u).Complete {
+		t.Fatal(msg)
+	}
+	if _, msg := s.apply(u, Action{Op: "saveProfile", Profile: p, Revision: 1}); msg != "" {
+		t.Fatal(msg)
+	}
+	if len(s.Visits) != 0 || s.registration(other).Complete || s.registration(u).Profile.ReportedLb != "" {
+		t.Fatal("registration isolation")
+	}
+	if _, msg := s.apply(u, Action{Op: "saveProfile", Profile: p, Revision: 1}); msg != "conflict" {
+		t.Fatal(msg)
+	}
+	id, msg := s.apply(u, Action{Op: "start"})
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	p.LastName = "New"
+	if _, msg = s.apply(u, Action{Op: "saveProfile", Profile: p, Revision: 2}); msg != "" {
+		t.Fatal(msg)
+	}
+	_, msg = s.apply(u, Action{Op: "submit", ID: id, Revision: 1, Language: "en", Profile: Profile{Name: "Untrusted"}, ReportedLb: "130", Answers: Answers{"sex": "F", "reason": "test", "preg": "unsure", "lmp": "unknown"}})
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	p.LastName = "Changed"
+	if _, msg = s.apply(u, Action{Op: "saveProfile", Profile: p, Revision: 3}); msg != "" {
+		t.Fatal(msg)
+	}
+	if s.Visits[0].Profile.Name != "Demo New" || s.Visits[0].Profile.ReportedLb != "130" || s.newVisit(u).Profile.Name != "Demo Changed" || s.newVisit(u).Profile.ReportedLb != "" {
+		t.Fatal("visit snapshot")
+	}
+	delete(s.Profiles, u.ID)
+	if rec := s.registration(u); !rec.Complete || rec.Profile.Name != "Demo New" || rec.Profile.ReportedLb != "" {
+		t.Fatal("legacy profile")
+	}
+}
