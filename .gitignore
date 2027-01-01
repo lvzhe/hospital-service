@@ -1,0 +1,7 @@
+.env*
+*.db*
+hospital-service
+data/
+*.log
+.DS_Store
+*.wl
