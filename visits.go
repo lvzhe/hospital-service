@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-type Reading struct{ Kind, Value, Unit, By, At string }
+type Reading struct {
+	Kind, Value, Unit, By, At  string
+	Systolic, Diastolic, Pulse string
+}
 type Report struct{ Text, Source, Number, By, At, Review, Doctor, Reviewed, Correction string }
 type Order struct {
 	ID, Kind, Item, Details, Lab, Status, By, At, Tracking, Carrier, Sent, Reason, Sync string
@@ -23,6 +26,7 @@ type Visit struct {
 	Orders                                                                                []Order
 }
 type Action struct {
+	Systolic, Diastolic, Pulse                                                                                                    string
 	Op, ID, OrderID, Kind, Item, Details, Lab, Unit, Language, Source, Number, Correction, Carrier, Tracking, Gestation, FollowUp string
 	Revision                                                                                                                      int
 	Profile                                                                                                                       Profile
@@ -214,10 +218,11 @@ func (v *Visit) change(u Account, x Action) string {
 	if v.Status == "active" {
 		switch x.Op {
 		case "reading":
-			if !validReading(x) {
-				return "invalid"
+			r, msg := makeReading(x, u.ID)
+			if msg != "" {
+				return msg
 			}
-			v.Readings = append(v.Readings, Reading{x.Kind, x.Details, x.Unit, u.ID, now()})
+			v.Readings = append(v.Readings, r)
 			return ""
 		case "note":
 			if !doctor {
@@ -326,10 +331,53 @@ func seedDemo(s *State) {
 	}
 }
 func validReading(x Action) bool {
-	positive := func(s string) bool { n, e := strconv.ParseFloat(s, 64); return e == nil && n > 0 && n < 1e6 }
-	if x.Kind == "weight" {
-		return one(x.Unit, "kg", "lb") && positive(x.Details)
+	_, msg := makeReading(x, "")
+	return msg == ""
+}
+
+func positiveInteger(value string) bool {
+	if len(value) == 0 || len(value) > 3 {
+		return false
 	}
-	a, b, ok := strings.Cut(x.Details, "/")
-	return x.Kind == "bp" && x.Unit == "mmHg" && ok && positive(a) && positive(b)
+	for _, c := range value {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	n, _ := strconv.Atoi(value)
+	return n > 0
+}
+
+// Store measurements from one observation together. Keep Value for legacy consumers.
+func makeReading(x Action, actor string) (Reading, string) {
+	r := Reading{Kind: x.Kind, Unit: x.Unit, Value: x.Details, By: actor, At: now()}
+	switch x.Kind {
+	case "weight":
+		n, e := strconv.ParseFloat(x.Details, 64)
+		if !one(x.Unit, "kg", "lb") || e != nil || !(n > 0 && n < 1e6) {
+			return Reading{}, "invalid"
+		}
+	case "bp":
+		sys, dia := x.Systolic, x.Diastolic
+		if sys == "" && dia == "" {
+			sys, dia, _ = strings.Cut(x.Details, "/")
+		}
+		if x.Unit != "mmHg" || !positiveInteger(sys) || !positiveInteger(dia) {
+			return Reading{}, "pressureInvalid"
+		}
+		r.Systolic, r.Diastolic = sys, dia
+		r.Value = sys + "/" + dia
+		if x.Pulse != "" && !positiveInteger(x.Pulse) {
+			return Reading{}, "pulseInvalid"
+		}
+		r.Pulse = x.Pulse
+	case "pulse":
+		if x.Unit != "bpm" || !positiveInteger(x.Pulse) || x.Systolic != "" || x.Diastolic != "" {
+			return Reading{}, "pulseInvalid"
+		}
+		r.Value, r.Pulse = x.Pulse, x.Pulse
+	default:
+		return Reading{}, "invalid"
+	}
+	return r, ""
 }

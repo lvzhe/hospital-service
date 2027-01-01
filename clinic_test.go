@@ -228,3 +228,35 @@ func TestPhoneFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestVitals(t *testing.T) {
+	v := Visit{Status: "active"}
+	nurse := Account{ID: "test", Role: "nurse"}
+	x := Action{Op: "reading", Kind: "bp", Unit: "mmHg", Systolic: "118", Diastolic: "76", Pulse: "72"}
+	for _, bad := range []string{"0", "-7", "1.5", "NaN", "1e2"} {
+		y := x
+		y.Pulse = bad
+		if v.change(nurse, y) != "pulseInvalid" {
+			t.Fatal(bad)
+		}
+	}
+	y := x
+	y.Diastolic = ""
+	if v.change(nurse, y) != "pressureInvalid" || len(v.Readings) != 0 {
+		t.Fatal("partial measurement")
+	}
+	if v.change(nurse, Action{Op: "reading", Kind: "pulse", Unit: "bpm", Pulse: "73"}) != "" || len(v.missing()) != 2 {
+		t.Fatal("pulse cannot satisfy bp")
+	}
+	if v.change(nurse, x) != "" || len(v.missing()) != 1 {
+		t.Fatal("combined measurement")
+	}
+	r := v.Readings[1]
+	if r.Value != "118/76" || r.Systolic != "118" || r.Diastolic != "76" || r.Pulse != "72" || r.By != nurse.ID {
+		t.Fatal(r)
+	}
+	x.Pulse = ""
+	if v.change(nurse, x) != "" || v.Readings[2].Pulse != "" {
+		t.Fatal("optional pulse")
+	}
+}
