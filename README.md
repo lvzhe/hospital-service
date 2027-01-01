@@ -1,4 +1,4 @@
-# 禾安诊所 · Go 服务
+# Dr. Edward J. Chen, MD · Go 服务
 
 供单诊所使用虚构数据验证工作流的原型。配套 [Vue 前端](https://github.com/lvzhe/hospital-web)。请勿录入真实病历或用于实际开方。
 
